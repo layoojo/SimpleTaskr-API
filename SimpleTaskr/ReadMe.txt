@@ -1,31 +1,62 @@
-Database Context - Bridge between the application and the database, allowing for data retrieval and manipulation.
+SimpleTaskr is an ASP.NET Core Web API (.NET 10, EF Core, SQL Server) for creating and assigning tasks.
 
+## Features
+- Create and manage tasks with minimal setup
+- Assign tasks to users
+- Track task completion status
+- JWT authentication with Admin and User roles
+- Users only see and manage their own tasks; Admins can manage all tasks
+- Request logging (no bodies, headers or tokens)
 
-A controller is a class that handles incoming HTTP requests, coordinates with business logic or data models, and returns HTTP responses
+## Installation
 
-Data Transfer Object (DTO) is a design pattern used to transfer data between software application subsystems or layers, particularly over a network or between different parts of a system like a client and a server.
-- DTOs are specialized containers that carry data from one place to another without containing any business logic.
+1. Clone the repository:
+git clone https://github.com/layoojo/SimpleTaskr-API.git
+cd SimpleTaskr-API/SimpleTaskr
 
-JWT authentication
-------------------
-The new AuthenticationBaseline migration creates the schema for a NEW, empty database. It cannot be applied to an existing database with Users and Tasks tables. The existing database and accounts are not migrated automatically; back up and plan a separate data migration if they must be retained.
+2. Install the .NET 10 SDK if not already installed.
 
-From the project directory, set a connection string for a new database and a cryptographically random signing key of at least 32 bytes using user secrets (do not commit the key):
+3. Set the connection string and a random JWT signing key (at least 32 bytes) with user secrets; never commit them:
+dotnet user-secrets set "ConnectionStrings:DefaultConnection" "<connection string>"
+dotnet user-secrets set "Jwt:SigningKey" "<random key>"
 
-  dotnet user-secrets set "ConnectionStrings:DefaultConnection" "<connection string for a new empty database>"
-  dotnet user-secrets set "Jwt:SigningKey" "<cryptographically random signing key, at least 32 UTF-8 bytes>"
-  dotnet ef database update
+4. Create the database:
+dotnet ef database update
 
-The default issuer and audience are SimpleTaskr; override Jwt:Issuer and Jwt:Audience as needed. Use a securely managed secret in production and HTTPS for all requests. Changing the signing key invalidates existing tokens.
+5. Run the API:
+dotnet run --launch-profile http
 
-API request logs use the configured .NET logging providers. Each completed request records method, path (without query string), status code, duration, authenticated user ID when available, and trace ID. Unhandled exceptions record the exception type and the same request metadata; exception messages, headers, request/response bodies, passwords and bearer tokens are not logged. Configure provider levels under the `Logging` section in appsettings or the deployment's logging provider settings.
+## Authentication
 
-POST /Auth/register accepts { "username": "alice", "password": "<password>" }. Usernames are 3-64 ASCII letters, digits, dots, underscores or hyphens, and are case-insensitive. Passwords must be 12-128 characters. Registration always creates a User. POST /Auth/login accepts the same fields and returns an accessToken, valid for 60 minutes. In Swagger, use Authorize with the token, or send Authorization: Bearer <accessToken>.
+SimpleTaskr uses JWT authentication. Register with POST /Auth/register, log in with POST /Auth/login, then send the returned accessToken (valid 60 minutes) on every other request:
 
-An authenticated User can manage tasks whose UserId matches their account ID; a newly created task defaults to the caller's ID. Admin can manage tasks for all users. Task IDs belonging to another user return 404. Changing an account's role invalidates its previously issued tokens.
+Register body: { "name": "<1-64 characters>", "username": "<3-64 characters>", "password": "<12-128 characters>" }
+Login body: { "username": "alice", "password": "<password>" }
+Usernames are 3-64 letters, digits, dots, underscores or hyphens (case-insensitive). Registration always creates a User.
+To create the first Admin, register, then run: UPDATE dbo.Users SET Role = N'Admin' WHERE Username = N'"Insert-Name"'; (sqlcmd needs -I), and log in again.
 
-To provision the first administrator, register an account and run the following against the intended database using a trusted SQL administrator. With sqlcmd use the -I option; replace the username with the account to promote:
+Header format:
 
-  UPDATE dbo.Users SET Role = N'Admin' WHERE Username = N'alice';
+```
+Authorization: Bearer <your-jwt-token>
+```
 
-Log in again after promotion. Existing accounts created outside registration need valid ASP.NET Core Identity password hashes; arbitrary plaintext or legacy hashes cannot be used to log in.
+## Endpoints
+
+POST /Auth/register - Register a new user
+POST /Auth/login - Log in and receive a JWT access token
+
+Tasks (User: own tasks only; Admin: all tasks)
+GET /Tasks - List tasks
+GET /Tasks/completed - List completed tasks
+GET /Tasks/{id} - Get a task by ID
+POST /Tasks - Create a new task
+PUT /Tasks/{taskId}/assign/{userId} - Assign a task to a user
+PATCH /Tasks/{id} - Partially update task fields
+DELETE /Tasks/{id} - Delete a task
+
+Users (Admin only)
+GET /Users - Get all users
+GET /Users/{id} - Get a user by ID
+GET /Users/Tasks?id={userId} - List a user's tasks
+DELETE /Users/{id} - Delete a user
